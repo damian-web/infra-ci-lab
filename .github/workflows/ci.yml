@@ -1,0 +1,42 @@
+name: infra-ci
+on: [push, pull_request]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck the bash scripts
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y shellcheck
+          shellcheck scripts/*.sh
+      - name: Lint the playbook YAML
+        run: |
+          pip install yamllint
+          yamllint -d relaxed harden.yml
+
+  test:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ansible
+        run: pip install ansible
+      - name: Syntax check
+        run: ansible-playbook --syntax-check -i ci_inventory.ini harden.yml
+      - name: Dry run (--check) against the runner
+        run: ansible-playbook --check -i ci_inventory.ini harden.yml --become
+      - name: Real run against the runner (throwaway VM = safe)
+        run: ansible-playbook -i ci_inventory.ini harden.yml --become
+      - name: Idempotency proof — second run must report changed=0
+        run: |
+          ansible-playbook -i ci_inventory.ini harden.yml --become | tee second_run.log
+          grep -q 'changed=0' second_run.log && echo "IDEMPOTENT OK"
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Simulated deploy
+        run: echo "Would now run the playbook against production inventory. Gate passed."

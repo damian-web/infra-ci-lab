@@ -1,0 +1,21 @@
+---
+- name: Baseline hardening
+  hosts: all
+  become: true
+  tasks:
+    - name: Ensure fail2ban is installed
+      ansible.builtin.apt:
+        name: fail2ban
+        state: present
+        update_cache: true
+
+    - name: Deploy SSH banner
+      ansible.builtin.copy:
+        dest: /etc/issue.net
+        content: "Authorized access only.\n"
+        mode: "0644"
+
+    - name: Ensure ops group exists
+      ansible.builtin.group:
+        name: opsteam
+        state: present
